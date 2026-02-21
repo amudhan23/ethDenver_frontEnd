@@ -37,7 +37,12 @@ contract ScaffoldETHDeploy is Script {
     }
 
     function _startBroadcast() internal returns (address) {
-        vm.startBroadcast();
+        uint256 deployerPrivateKey = vm.envOr("DEPLOYER_PRIVATE_KEY", uint256(0));
+        if (deployerPrivateKey != 0) {
+            vm.startBroadcast(deployerPrivateKey);
+        } else {
+            vm.startBroadcast();
+        }
         (, address _deployer,) = vm.readCallers();
 
         if (block.chainid == 31337 && _deployer.balance == 0) {

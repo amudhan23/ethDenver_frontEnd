@@ -1,2 +1,2 @@
-@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts
-  
+@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/
+risc0-ethereum/=lib/risc0-ethereum/contracts/src/
