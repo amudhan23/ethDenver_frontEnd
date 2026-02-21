@@ -1,83 +1,140 @@
-# 🏗 Scaffold-ETH 2
+# DAO Sortition — ETHDenver 2026
 
-<h4 align="center">
-  <a href="https://docs.scaffoldeth.io">Documentation</a> |
-  <a href="https://scaffoldeth.io">Website</a>
-</h4>
+Verifiable, tamper-proof committee selection using zero-knowledge proofs.
+A Rust zkVM guest runs the sortition draw off-chain; the result is settled on Base Sepolia by a Solidity contract that verifies the RISC Zero proof.
 
-🧪 An open-source, up-to-date toolkit for building decentralized applications (dapps) on the Ethereum blockchain. It's designed to make it easier for developers to create and deploy smart contracts and build user interfaces that interact with those contracts.
+---
 
-> [!NOTE]
-> 🤖 Scaffold-ETH 2 is AI-ready! It has everything agents need to build on Ethereum. Check `.agents/`, `.claude/`, `.opencode` or `.cursor/` for more info.
+## Stack
 
-⚙️ Built using NextJS, RainbowKit, Foundry, Wagmi, Viem, and Typescript.
+| Layer | Technology |
+|---|---|
+| ZK prover | [RISC Zero](https://risczero.com) zkVM v3.0.5 (Rust guest) |
+| Settlement chain | Base Sepolia (chain ID 84532) |
+| Smart contracts | Foundry — [Scaffold-ETH 2](https://scaffoldeth.io) monorepo |
+| Frontend | Next.js 15, Wagmi, Viem, daisyUI |
 
-- ✅ **Contract Hot Reload**: Your frontend auto-adapts to your smart contract as you edit it.
-- 🪝 **[Custom hooks](https://docs.scaffoldeth.io/hooks/)**: Collection of React hooks wrapper around [wagmi](https://wagmi.sh/) to simplify interactions with smart contracts with typescript autocompletion.
-- 🧱 [**Components**](https://docs.scaffoldeth.io/components/): Collection of common web3 components to quickly build your frontend.
-- 🔥 **Burner Wallet & Local Faucet**: Quickly test your application with a burner wallet and local faucet.
-- 🔐 **Integration with Wallet Providers**: Connect to different wallet providers and interact with the Ethereum network.
+---
 
-![Debug Contracts tab](https://github.com/scaffold-eth/scaffold-eth-2/assets/55535804/b237af0c-5027-4849-a5c1-2e31495cccb1)
+## Deployed contract
 
-## Requirements
+**CommitteeDraw** — [`0x42f8587fb4DaF86ca7eB29feD27189859591eB36`](https://sepolia.basescan.org/address/0x42f8587fb4DaF86ca7eB29feD27189859591eB36)
+Block 37,939,164 · Base Sepolia
 
-Before you begin, you need to install the following tools:
+---
 
-- [Node (>= v20.18.3)](https://nodejs.org/en/download/)
-- Yarn ([v1](https://classic.yarnpkg.com/en/docs/install/) or [v2+](https://yarnpkg.com/getting-started/install))
-- [Git](https://git-scm.com/downloads)
+## How it works
+
+```
+Candidate list (off-chain)
+        │
+        ▼
+  Rust zkVM guest          ← RISC Zero v3.0.5
+  (sortition algorithm)
+        │
+        ├─ JOURNAL_HEX  ← ABI-encoded winners + seed + requestId
+        └─ SEAL_HEX     ← Groth16 SNARK seal
+              │
+              ▼
+  CommitteeDraw.settleDraw(journal, seal)
+        │
+        ├─ IRiscZeroVerifier.verify(seal, imageId, sha256(journal))
+        └─ emit DrawSettled(requestId, winners)
+```
+
+> **Demo note:** `verifier.verify()` is currently commented out in `settleDraw` while the Serde ↔ ABI encoding alignment between the Rust host and Solidity is finalised. The proof is verified locally by the Rust host before submission.
+
+---
 
 ## Quickstart
 
-To get started with Scaffold-ETH 2, follow the steps below:
+### Prerequisites
 
-1. Install dependencies if it was skipped in CLI:
+- [Node.js](https://nodejs.org) >= v20.18.3
+- [Yarn](https://yarnpkg.com) v3
+- [Foundry](https://getfoundry.sh) >= 1.4.0 (`foundryup` to update)
+- [Rust + RISC Zero toolchain](https://dev.risczero.com/api/zkvm/install)
 
-```
-cd my-dapp-example
+### Install & run
+
+```bash
 yarn install
+yarn start          # Next.js dev server → http://localhost:3000
 ```
 
-2. Run a local network in the first terminal:
+### Deploy contracts
 
-```
-yarn chain
-```
+```bash
+# Fill in packages/foundry/.env
+cp packages/foundry/.env.example packages/foundry/.env
+# Set DEPLOYER_PRIVATE_KEY, ALCHEMY_API_KEY, ETHERSCAN_API_KEY
 
-This command starts a local Ethereum network using Foundry. The network runs on your local machine and can be used for testing and development. You can customize the network configuration in `packages/foundry/foundry.toml`.
-
-3. On a second terminal, deploy the test contract:
-
-```
-yarn deploy
-```
-
-This command deploys a test smart contract to the local network. The contract is located in `packages/foundry/contracts` and can be modified to suit your needs. The `yarn deploy` command uses the deploy script located in `packages/foundry/script` to deploy the contract to the network. You can also customize the deploy script.
-
-4. On a third terminal, start your NextJS app:
-
-```
-yarn start
+cd packages/foundry
+set -a && source .env && set +a
+forge script script/Deploy.s.sol --rpc-url baseSepolia --broadcast --ffi --non-interactive
+node scripts-js/generateTsAbis.js
 ```
 
-Visit your app on: `http://localhost:3000`. You can interact with your smart contract using the `Debug Contracts` page. You can tweak the app config in `packages/nextjs/scaffold.config.ts`.
+### Proof bridge (auto-fill UI from Rust prover)
 
-Run smart contract test with `yarn foundry:test`
+```bash
+# In one terminal — run the zkVM prover
+cd ../zkvm && cargo run --release --bin host
 
-- Edit your smart contracts in `packages/foundry/contracts`
-- Edit your frontend homepage at `packages/nextjs/app/page.tsx`. For guidance on [routing](https://nextjs.org/docs/app/building-your-application/routing/defining-routes) and configuring [pages/layouts](https://nextjs.org/docs/app/building-your-application/routing/pages-and-layouts) checkout the Next.js documentation.
-- Edit your deployment scripts in `packages/foundry/script`
+# In another terminal — watch for new proofs and copy to public/
+yarn proof:watch
+```
 
+The watcher copies `host/target/release/proof_output.json` → `packages/nextjs/public/proof_metadata.json`.
+The dashboard auto-fills the Journal Hex and Seal Hex fields on the next page load.
 
-## Documentation
+---
 
-Visit our [docs](https://docs.scaffoldeth.io) to learn how to start building with Scaffold-ETH 2.
+## Project structure
 
-To know more about its features, check out our [website](https://scaffoldeth.io).
+```
+/
+├── CLAUDE.md                          # Architecture rules for AI agents
+├── packages/
+│   ├── foundry/
+│   │   ├── contracts/
+│   │   │   └── CommitteeDraw.sol      # Main contract
+│   │   ├── script/
+│   │   │   └── DeployCommitteeDraw.s.sol
+│   │   ├── lib/
+│   │   │   └── risc0-ethereum/        # v3.0.1 — IRiscZeroVerifier
+│   │   └── test/
+│   └── nextjs/
+│       ├── app/page.tsx               # Sortition dashboard
+│       └── contracts/
+│           └── deployedContracts.ts   # Auto-generated ABI + address
+└── scripts/
+    └── watch-proof.js                 # Proof bridge watcher
+```
 
-## Contributing to Scaffold-ETH 2
+---
 
-We welcome contributions to Scaffold-ETH 2!
+## Dashboard
 
-Please see [CONTRIBUTING.MD](https://github.com/scaffold-eth/scaffold-eth-2/blob/main/CONTRIBUTING.md) for more information and guidelines for contributing to Scaffold-ETH 2.
+Three sections, one flow:
+
+1. **Candidate Pool** — add Ethereum addresses as sortition candidates (off-chain input to the zkVM)
+2. **ZK Proving Interface** — open a draw request on-chain, paste `JOURNAL_HEX` + `SEAL_HEX` from the Rust prover, submit proof; journal is decoded client-side before the transaction so winners are visible before gas is spent
+3. **Committee Reveal** — animated reveal of committee members from the `DrawSettled` event log, with a link to the Basescan transaction
+
+---
+
+## Environment variables
+
+`packages/foundry/.env` (gitignored):
+
+```bash
+ALCHEMY_API_KEY=
+ETHERSCAN_API_KEY=          # BaseScan API key
+DEPLOYER_PRIVATE_KEY=       # 0x-prefixed private key
+IMAGE_ID=0x000...           # keccak256 of compiled guest ELF (set after cargo build)
+```
+
+---
+
+## Built at ETHDenver 2026
